@@ -1,183 +1,159 @@
-<p align="center">
-  <img src="https://img.shields.io/badge/status-active-success" alt="Status">
-  <img src="https://img.shields.io/badge/python-3.11-blue" alt="Python">
-  <img src="https://img.shields.io/badge/aiogram-3.17-blueviolet" alt="aiogram">
-  <img src="https://img.shields.io/badge/postgresql-16-336791" alt="PostgreSQL">
-  <img src="https://img.shields.io/badge/license-proprietary-red" alt="License">
-</p>
+# NoLogs VPN Bot
 
-<h1 align="center">🛡️ NoLogs VPN Bot — Documentation</h1>
+Telegram-бот для продажи VPN-подписок с интеграцией **Marzban** (VLESS/Xray) и **Hysteria 2** (QUIC). Бот предоставляет пользователям покупку подписок, тестовый доступ, управление ключами и инструкции по подключению на разных платформах. Оплата через ЮKassa с автоматической активацией через webhook.
 
-<p align="center">
-  <b>Telegram-бот для автоматизированной продажи VPN-подписок</b><br>
-  Двойная протокольная поддержка: <b>Marzban</b> (VLESS/VMess) + <b>Hysteria 2</b> (QUIC)
-</p>
+Проект спроектирован для работы на одном сервере с помощью Docker Compose: PostgreSQL хранит данные пользователей и транзакций, Telegram-бот (aiogram) обеспечивает интерфейс взаимодействия, а Marzban и Hysteria 2 серверы управляют VPN-подключениями. Встроенный FastAPI-сервер обрабатывает webhook'и от ЮKassa и предоставляет REST API для будущего фронтенда.
 
-<hr>
+> ⚠️ Этот репозиторий содержит **только документацию**. Исходный код бота находится в закрытом репозитории.
 
-## 📋 Содержание
+## Архитектура
 
-- [О проекте](#-о-проекте)
-- [Архитектура](#-архитектура)
-- [Технологический стек](#-технологический-стек)
-- [Документация](#-документация)
-- [Возможности](#-возможности)
-- [Быстрый старт](#-быстрый-старт)
-- [Лицензия](#-лицензия)
+```mermaid
+graph TB
+    subgraph "Пользователи"
+        TG[Telegram клиент]
+        WEB[Браузер / Фронтенд]
+        VPN[Kлиент VPN]
+    end
 
----
+    subgraph "Сервер (Docker Compose)"
+        BOT[Telegram Bot<br/>aiogram + FastAPI<br/>:8443]
+        PG[(PostgreSQL 16<br/>:5432)]
+        MARZBAN[Marzban Panel<br/>:8000]
+        HYSTERIA[Hysteria 2<br/>:443]
+    end
 
-## 🎯 О проекте
+    subgraph "Внешние сервисы"
+        TF[Telegram Bot API]
+        YK[YooKassa]
+    end
 
-**NoLogs VPN Bot** — это готовое production-решение для автоматизации продажи VPN-подписок через Telegram. Система полностью автоматизирует цикл подписки: от регистрации пользователя и оплаты до выдачи VPN-ключей и уведомлений об истечении.
-
-Проект спроектирован с упором на:
-- 🔒 **Безопасность** — верификация webhook'ов, rate limiting, санитизация ввода, баны
-- ⚡ **Производительность** — асинхронная архитектура на aiogram + FastAPI
-- 🚀 **Масштабируемость** — PostgreSQL в качестве основной БД, Docker-контейнеризация
-
-> ⚠️ **Важно:** Этот репозиторий содержит **только документацию**. Исходный код бота находится в закрытом репозитории.
-
----
-
-## 🏗️ Архитектура
-
-```
-┌──────────────────────────────────────────────────────────────────┐
-│                          ПОЛЬЗОВАТЕЛИ                            │
-│                                                                  │
-│  ┌─────────────┐  ┌──────────────┐  ┌──────────────┐           │
-│  │  Telegram    │  │   Браузер    │  │  VPN-клиент  │           │
-│  │  клиент      │  │  (сайт)     │  │  (VLESS/QUIC)│           │
-│  └──────┬───────┘  └──────┬──────┘  └──────┬───────┘           │
-└─────────┼─────────────────┼────────────────┼───────────────────┘
-          │                 │                │
-          ▼                 ▼                ▼
-┌──────────────────────────────────────────────────────────────────┐
-│                    СЕРВЕР (Docker Compose)                        │
-│                                                                  │
-│  ┌─────────────────────────────────┐  ┌──────────────────────┐  │
-│  │       Telegram Bot               │  │  PostgreSQL 16       │  │
-│  │  (aiogram 3 + FastAPI)          │◄►│  • users             │  │
-│  │  • Handlers / UI                │  │  • subscriptions     │  │
-│  │  • Services / бизнес-логика     │  │  • transactions      │  │
-│  │  • Scheduler / фоновые задачи   │  │  • promo_codes       │  │
-│  │  • Webhook / REST API           │  │  • admin_logs        │  │
-│  └──────┬───────────┬──────────────┘  └──────────────────────┘  │
-│         │           │                                            │
-│         ▼           ▼                                            │
-│  ┌────────────┐ ┌──────────────────┐                             │
-│  │  Marzban   │ │  Hysteria 2      │                             │
-│  │  VLESS     │ │  QUIC/UDP        │                             │
-│  │  :8000 API │ │  :25590 API      │                             │
-│  └────────────┘ └──────────────────┘                             │
-└──────────────────────────────────────────────────────────────────┘
-          │
-          ▼
-┌──────────────────────┐    ┌──────────────────────┐
-│   Telegram Bot API   │    │      ЮKassa          │
-│  (Long Polling)      │    │  Webhook / API       │
-└──────────────────────┘    └──────────────────────┘
+    TG -->|API| TF
+    TF -->|webhook polling| BOT
+    WEB -->|REST API| BOT
+    BOT -->|SQL| PG
+    BOT -->|REST API| MARZBAN
+    BOT -->|REST API| HYSTERIA
+    YK -->|webhook /webhook/yookassa| BOT
+    VPN -->|VLESS/Xray| MARZBAN
+    VPN -->|QUIC/Hysteria2| HYSTERIA
 ```
 
----
+## Prerequisites
 
-## 🛠️ Технологический стек
+- Linux-сервер (тестировалось на Debian/Ubuntu)
+- Docker и Docker Compose v2+
+- Доменное имя с DNS A-записью на сервер (для HTTPS: подписки, Hysteria, webhook)
+- Сертификаты TLS (Let's Encrypt через Certbot) для Hysteria 2
+- Telegram Bot Token (от [@BotFather](https://t.me/BotFather))
+- Аккаунт ЮKassa с Shop ID и Secret Key
+- Установленный и настроенный Marzban (панель управления VPN)
 
-| Компонент | Технология | Назначение |
-|-----------|-----------|------------|
-| 🤖 **Telegram Bot** | Python 3.11, aiogram 3.17 | Интерфейс пользователя, обработка команд |
-| 🌐 **REST API** | FastAPI | Webhook ЮKassa + API для фронтенда |
-| 🗄️ **База данных** | PostgreSQL 16 + SQLAlchemy async | Пользователи, подписки, транзакции |
-| 📡 **VPN-панель** | Marzban (Xray Core) | Управление VLESS/VMess-пользователями |
-| ⚡ **VPN-протокол** | Hysteria 2 (QUIC) | Высокоскоростной обход DPI на LTE |
-| 💳 **Платёжная система** | ЮKassa | Приём платежей, webhook-уведомления |
-| 🐳 **Инфраструктура** | Docker + Docker Compose | Контейнеризация и деплой |
-
----
-
-## 📚 Документация
-
-| № | Документ | Описание | Читать |
-|---|----------|----------|--------|
-| 1 | **📘 Полная документация** | Архитектура, деплой, интеграции, FAQ (основной документ) | [→ ARCHITECTURE.md](./ARCHITECTURE.md) |
-| 2 | **📡 API Reference** | Marzban REST API, Hysteria 2 API, ЮKassa API, FastAPI-эндпоинты | [→ api.md](./api.md) |
-| 3 | **🤖 Telegram Bot** | Команды, FSM-состояния, хендлеры, middleware | [→ bot.md](./bot.md) |
-| 4 | **🗄️ База данных** | Схема таблиц, индексы, основные SQL-запросы, ER-диаграмма | [→ database.md](./database.md) |
-| 5 | **🚀 Деплой** | Docker Compose, SSL-сертификаты, бэкапы, устранение проблем | [→ deployment.md](./deployment.md) |
-| 6 | **🔀 Потоки данных** | Диаграммы последовательностей (регистрация, покупка, ключи) | [→ architecture.md](./architecture.md) |
-| 7 | **🔒 Безопасность** | Чеклист безопасности, middleware-цепочка, рекомендации | [→ security_checklist.md](./security_checklist.md) |
-| 8 | **⚡ Hysteria 2** | Описание интеграции Hysteria 2 в проект | [→ HYSTERIA2_README.md](./HYSTERIA2_README.md) |
-
----
-
-## ✨ Возможности
-
-### 👤 Для пользователей
-
-| Функция | Описание |
-|---------|----------|
-| 🛒 **Покупка подписки** | 6 тарифов (1, 30, 60, 90, 180, 365 дней) |
-| 🆓 **Тестовый доступ** | 6 часов / 5 GB (один раз для каждого пользователя) |
-| 🔑 **VPN-ключи** | Автоматическая выдача VLESS + Hysteria2 + QR-код |
-| 🎫 **Промокоды** | Скидки в процентах и бонусные дни |
-| 🔗 **Привязка к сайту** | Двусторонняя привязка Telegram ↔ веб-аккаунт |
-| 📱 **Инструкции** | Подключение на iOS, Android, Windows, macOS |
-
-### 🛡️ Для администраторов
-
-| Функция | Описание |
-|---------|----------|
-| 📊 **Статистика** | Пользователи, активные подписки, выручка |
-| 🔑 **Выдача ключей** | Ручная выдача подписки любому пользователю |
-| 🎁 **Управление промокодами** | Создание промокодов со скидками и ограничениями |
-| 📢 **Рассылка** | Массовая рассылка сообщений пользователям |
-| 🚫 **Бан / Разбан** | Блокировка пользователей с деактивацией VPN |
-| 🔄 **Синхронизация** | `/sync_users` — восстановление рассинхронизированных аккаунтов |
-
-### 🔒 Безопасность
-
-- ✅ Проверка бана на каждом сообщении
-- ✅ Rate limiting (антифлуд) с silent drop
-- ✅ Верификация IP webhook'ов ЮKassa
-- ✅ Санитизация всего пользовательского ввода
-- ✅ bcrypt для паролей сайта
-- ✅ Идемпотентность активации подписок
-- ✅ Параметризованные SQL-запросы (SQLAlchemy ORM)
-
----
-
-## 🚀 Быстрый старт
+## Быстрый старт
 
 ```bash
 # 1. Клонировать репозиторий
 git clone https://github.com/your-username/nologs-bot-docs.git
-cd nologs-bot-docs
+cd telegram_bot_nologs
 
-# 2. Настроить окружение
-cp .env.example .env
-nano .env  # Заполните BOT_TOKEN, ADMIN_IDS, YOOKASSA_SHOP_ID и др.
+# 2. Создать и заполнить .env файл
+cp .env.example .env   # или создать вручную
+nano .env              # заполнить все переменные
 
-# 3. Запустить Hysteria2
-cd hysteria && docker compose up -d && cd ..
-
-# 4. Запустить PostgreSQL и бота
+# 3. Запустить PostgreSQL и бота
 docker compose up -d --build
 
-# 5. Проверить логи
+# 4. Проверить логи
 docker compose logs -f bot
 ```
 
-> 📖 **Полная инструкция по деплою** (SSL-сертификаты, настройка webhook, файрвол) — в [deployment.md](./deployment.md).
+> ⚠️ Hysteria 2 запускается отдельно из `hysteria/docker-compose.yml`. См. [docs/deployment.md](docs/deployment.md) для полной инструкции.
 
----
+## Структура проекта
 
-## 📄 Лицензия
+```
+telegram_bot_nologs/
+├── main.py                  # Точка входа: инициализация бота, планировщика, webhook-сервера
+├── config.py                # Конфигурация из переменных окружения
+├── docker-compose.yml       # PostgreSQL + Telegram Bot
+├── Dockerfile               # Контейнер бота (Python 3.11)
+├── requirements.txt         # Python-зависимости
+│
+├── database/
+│   ├── models.py            # SQLAlchemy модели (User, Subscription, Transaction, PromoCode, AdminLog)
+│   ├── crud.py              # Операции с БД (CRUD)
+│   └── engine.py            # Движок SQLAlchemy + миграции
+│
+├── handlers/
+│   ├── start.py             # /start, /help, /link — приветствие, навигация, привязка Telegram↔сайт
+│   ├── subscription.py      # Покупка подписки, тестовый доступ, оплата
+│   ├── key.py               # Получение VPN-ключей (VLESS, Hysteria2, QR)
+│   ├── promo.py             # Ввод промокодов
+│   ├── info.py              # Инструкции по подключению (iOS/Android/Windows/macOS)
+│   ├── admin.py             # Админ-панель (/admin)
+│   └── payments_callback.py # Проверка статуса оплаты
+│
+├── keyboards/
+│   ├── main_menu.py         # Reply-клавиатура главного меню
+│   ├── subscription.py      # Inline-клавиатуры тарифов и оплаты
+│   └── admin.py             # Inline-клавиатура админ-панели
+│
+├── marzban/
+│   ├── client.py            # Async-клиент Marzban REST API
+│   └── schemas.py           # Pydantic-схемы ответов Marzban
+│
+├── hysteria/
+│   ├── __init__.py          # Инициализация Hysteria-клиента
+│   ├── client.py            # Async-клиент Hysteria 2 REST API
+│   ├── config.yaml          # Конфигурация сервера Hysteria 2
+│   └── docker-compose.yml   # Docker Compose для Hysteria 2
+│
+├── payments/
+│   └── yookassa.py          # Интеграция с ЮKassa (создание платежей, webhook)
+│
+├── webhook/
+│   └── server.py            # FastAPI-сервер: webhook ЮKassa + REST API для фронтенда + привязка Telegram↔сайт
+│
+├── scheduler/
+│   ├── notifications.py     # Напоминания об окончании подписки
+│   ├── payment_checker.py   # Проверка зависших платежей
+│   └── cleanup.py           # Очистка истёкших подписок
+│
+├── utils/
+│   ├── formatters.py        # Форматирование цен и дат
+│   └── qr_generator.py     # Генерация QR-кодов
+│
+└── docs/
+    ├── bot.md               # Документация Telegram-бота
+    ├── api.md               # REST API документация
+    ├── database.md          # Схема базы данных
+    ├── deployment.md        # Инструкция по деплою
+    └── architecture.md      # Архитектура и потоки данных
+```
+
+## Краткое описание сервисов
+
+| Сервис | Описание | Порт |
+|--------|----------|------|
+| **PostgreSQL 16** | Хранение пользователей, подписок, транзакций, промокодов | `127.0.0.1:5432` |
+| **Telegram Bot** | Основной процесс: aiogram polling + FastAPI webhook-сервер | `:8443` (webhook/API) |
+| **Marzban** | VPN-панель управления (внешняя, не часть compose) | `:8000` (API), `:8443` (подписки) |
+| **Hysteria 2** | QUIC-based VPN сервер | `:443` (QUIC), `127.0.0.1:25590` (API) |
+| **YooKassa** | Внешний сервис обработки платежей | — |
+
+## Документация
+
+| Документ | Описание |
+|----------|----------|
+| [docs/ARCHITECTURE.md](./ARCHITECTURE.md) | **Основная документация** — архитектура, деплой, API, FAQ |
+| [docs/api.md](./api.md) | REST API документация |
+| [docs/database.md](./database.md) | Схема базы данных |
+| [docs/deployment.md](./deployment.md) | Пошаговая инструкция по деплою |
+| [docs/bot.md](./bot.md) | Документация Telegram-бота |
+| [docs/security_checklist.md](./security_checklist.md) | Чеклист безопасности |
+| [docs/architecture.md](./architecture.md) | Архитектура и потоки данных |
+| [docs/HYSTERIA2_README.md](./HYSTERIA2_README.md) | Интеграция Hysteria 2 |
+
+## Лицензия
 
 **Proprietary.** Все права защищены. Использование материалов документации — только с разрешения автора.
-
----
-
-<p align="center">
-  <sub>Сделано с ❤️ для NoLogs VPN</sub>
-</p>
