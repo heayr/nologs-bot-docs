@@ -1,0 +1,14 @@
+# Security — never commit sensitive data
+.env*
+*.pem
+*.key
+*.crt
+*.log
+*.db
+*.sqlite
+__pycache__/
+*.pyc
+data/
+backup/
+*.tar.gz
+*.zip
